@@ -37,11 +37,6 @@ Diary.zip은 긴 일기를 부담 없이 기록하고, AI의 도움으로 하루
 
 ## 🚀 빠른 시작
 
-### 배포된 서비스
-
-- 프론트엔드: [https://diary-zip.onrender.com/](https://diary-zip.onrender.com/)
-- 백엔드 헬스체크: [https://diary-zip-api.onrender.com/health](https://diary-zip-api.onrender.com/health)
-
 ### 로컬 개발 환경
 
 ```bash
@@ -158,13 +153,6 @@ diary-zip/
 
 > ⚠️ `ENCRYPTION_KEY`를 분실하거나 변경하면 기존 암호화 데이터를 복호화할 수 없습니다. 안전한 비밀번호 관리자에 별도로 백업하세요.
 
-## 🗄️ 공유 데이터베이스 주의사항
-
-Diary.zip은 `billiards-record`와 데이터베이스를 공유할 수 있습니다. Diary.zip의 초기화 과정(`initDB`)에서는 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 방식으로 Diary.zip 전용 테이블만 안전하게 확장하며, 다음 당구 기록 테이블은 절대 삭제하거나 변경하지 않습니다.
-
-- `universities`
-- `players`
-- `matches`
 
 ## 📄 라이선스
 

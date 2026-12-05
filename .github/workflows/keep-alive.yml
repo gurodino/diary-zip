@@ -1,0 +1,21 @@
+name: Keep Render API Awake
+
+on:
+  schedule:
+    # 한국 시간(KST, UTC+9) 08:00 ~ 03:00 (UTC 23:00 ~ 17:59) 사이 14분 간격으로 헬스체크 호출
+    # 새벽 03:00 ~ 08:00(5시간)은 절전을 허용해 월 약 590시간만 사용 (Render 무료 750시간 한도 내 유지)
+    - cron: '*/14 0-17,23 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping Diary.zip Render API /health
+        run: |
+          echo "Pinging https://diary-zip-api.onrender.com/health at $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          curl -fsS --max-time 45 --retry 2 --retry-delay 5 https://diary-zip-api.onrender.com/health
+          echo ""

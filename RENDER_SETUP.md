@@ -1,73 +1,84 @@
-# Render 설정 매뉴얼 (OpenAI 전환)
+# Render 배포 및 환경변수 매뉴얼 (v2.0)
 
-Diary.zip은 **Static Site(프론트엔드)** 와 **Web Service(백엔드 API)** 두 개의 Render 서비스로 구성됩니다.
-AI 호출은 백엔드에서만 일어나므로, **환경변수는 반드시 백엔드 Web Service에** 넣어야 합니다.
+Diary.zip(`https://github.com/gurodino/diary-zip`)은 `main` 브랜치에 푸시되면 아래 두 개의 Render 서비스에 자동 배포됩니다.
+
+- **프론트엔드 (Static Site)**: `https://diary-zip.onrender.com`
+- **백엔드 (Web Service)**: `https://diary-zip-api.onrender.com`
+
+AI 호출 및 데이터 암호화는 백엔드에서만 수행되므로, **모든 비밀 환경변수는 반드시 백엔드 Web Service에만** 설정하세요.
+
+---
 
 ## 1. 백엔드 Web Service 환경변수
 
-Render 대시보드 → 백엔드 서비스(예: `diary-server`) → **Environment** 탭
+Render 대시보드 → 백엔드 서비스(`diary-zip-api`) → **Environment** 탭
 
-### 삭제
-| Key | 비고 |
+### ⚠️ 기존 운영 환경변수 (절대 변경·삭제 금지)
+
+| Key | 설명 |
 |---|---|
-| `GEMINI_API_KEY` | 더 이상 사용하지 않음 |
-| `GEMINI_MODEL` | 있으면 삭제 |
+| `DATABASE_URL` | `billiards-record`와 공유 중인 PostgreSQL 연결 문자열 |
+| `ENCRYPTION_KEY` | 변경 시 기존 일기 및 할 일 데이터 복호화 불가 (AES-GCM/CBC 공통 시드) |
+| `JWT_SECRET` | 변경 시 기존 로그인 세션 만료 |
+| `OPENAI_API_KEY` | 1순위 AI 분석용 OpenAI API 키 |
+| `GEMINI_API_KEY` | 2순위 즉시 폴백용 Google Gemini API 키 (유지 필수) |
 
-### 추가
-| Key | Value | 비고 |
+### 선택 환경변수 (미설정 시 기본값 자동 적용)
+
+| Key | 기본값 | 비고 |
 |---|---|---|
-| `OPENAI_API_KEY` | `sk-...` | OpenAI 대시보드에서 **새로 발급**한 키. 대화·문서에 노출된 키는 폐기 |
-| `OPENAI_MODEL` | 예: `gpt-4o-mini` | 선택. 비우면 `gpt-4o-mini` → `gpt-4.1-mini` 순서로 자동 시도 |
-| `OPENAI_TIMEOUT_MS` | `25000` | 선택 |
+| `OPENAI_MODEL` | `gpt-4o-mini` | 1순위 OpenAI 모델 (`gpt-4o-mini` → `gpt-4.1-mini` 최대 2종 시도) |
+| `OPENAI_TIMEOUT_MS` | `15000` | AI 응답 대기 제한(ms). 초과 또는 401/429/5xx 발생 시 즉시 Gemini로 전환 |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | 2순위 백업 Gemini 모델 |
+| `DAILY_AI_LIMIT` | `10` | 계정당 일일 최대 AI 분석 횟수 (초과 시 `quota_limit` 로컬 요약으로 안전 저장) |
+| `DB_POOL_MAX` | `5` | 공유 DB 커넥션 풀 최대 크기 |
 
-### 그대로 유지 (절대 변경 금지)
-| Key | 이유 |
-|---|---|
-| `DATABASE_URL` | billiards-record와 공유하는 DB |
-| `ENCRYPTION_KEY` | 바꾸면 기존 일기 복호화 불가 |
-| `JWT_SECRET` | 바꾸면 모든 사용자 재로그인 필요 |
+---
 
-저장(Save Changes)하면 Render가 자동으로 재배포합니다.
+## 2. 빌드 및 시작 설정 확인
 
-## 2. 백엔드 빌드/시작 설정 확인
-
-백엔드 서비스 → **Settings**
+### 백엔드 (Web Service)
 
 | 항목 | 값 |
 |---|---|
+| Repository | `gurodino/diary-zip` (`main`) |
 | Root Directory | `diary-server` |
 | Build Command | `npm install` |
 | Start Command | `npm start` |
 
-`package-lock.json`은 의존성 변경에 맞춰 Render가 `npm install` 시 새로 생성하므로 Build Command에 `npm ci`를 쓰지 마세요.
+> `diary-server`는 Render 배포 시 `npm install`로 최신 의존성을 설치하므로 `npm ci` 대신 `npm install`을 유지하세요.
 
-## 3. 배포 후 확인 순서
-
-1. **Manual Deploy → Deploy latest commit** 으로 최신 커밋 배포
-2. 브라우저에서 `https://<백엔드주소>/health` 접속
-   - `ai_configured: true` 이어야 합니다. `false`면 1번의 `OPENAI_API_KEY`가 백엔드가 아닌 다른 서비스에 들어간 것입니다.
-3. 앱에서 일기 1개 저장
-   - 결과 카드 하단에 "AI 분석 서버에 연결하지 못해..." 문구가 **없으면** 성공
-4. 다시 `/health` 접속
-   - 성공 시 `ai_last_success`에 모델명이 기록됩니다.
-   - 실패 시 `ai_last_error`의 `status`, `code`, `message`를 보고 아래 표로 원인 확인
-
-| ai_last_error | 원인 | 조치 |
-|---|---|---|
-| `status: 401` | 키가 틀리거나 폐기됨 | OpenAI에서 새 키 발급 후 `OPENAI_API_KEY` 교체 |
-| `code: insufficient_quota` / `status: 429` | 결제 수단 없음 또는 한도 초과 | OpenAI Billing에서 결제/크레딧 확인 |
-| `status: 404` 또는 `model_not_found` | 모델명 오타 또는 계정에서 사용 불가 | `OPENAI_MODEL` 값을 사용 가능한 모델로 변경하거나 비우기 |
-| `status: 400` | 요청 파라미터 거부 | 서버는 Responses API 실패 시 Chat Completions로 자동 재시도함. 지속되면 `OPENAI_MODEL` 변경 |
-| `ai_configured: false` | 키가 서버에 없음 | 백엔드 Web Service의 Environment 확인 |
-
-로컬에서도 `cd diary-server && node test.js https://<백엔드주소>` 로 같은 내용을 확인할 수 있습니다.
-
-## 4. 프론트엔드 Static Site
-
-변경할 것이 없습니다. (`OPENAI_API_KEY`를 프론트엔드에 넣지 마세요. 브라우저에 노출됩니다.)
+### 프론트엔드 (Static Site)
 
 | 항목 | 값 |
 |---|---|
+| Repository | `gurodino/diary-zip` (`main`) |
 | Root Directory | `diary-client` |
 | Build Command | `npm install && npm run build` |
 | Publish Directory | `dist` |
+
+---
+
+## 3. Cold Start 완화 (GitHub Actions Keep-Alive)
+
+`.github/workflows/keep-alive.yml` 워크플로우가 한국 시간(KST) **08:00 ~ 익일 03:00** 사이 14분 간격으로 `https://diary-zip-api.onrender.com/health`를 자동 호출합니다.
+- 새벽 03:00 ~ 08:00(5시간) 동안은 호출을 멈춰 월간 활성 시간을 약 **590시간**으로 유지하므로, Render 무료 플랜 한도(월 750시간)를 초과하지 않습니다.
+- GitHub 저장소의 **Actions** 탭에서 `Keep Render API Awake` 워크플로우를 수동 실행(`Run workflow`)할 수도 있습니다.
+
+---
+
+## 4. 배포 후 점검 방법
+
+1. 브라우저 또는 터미널에서 `https://diary-zip-api.onrender.com/health` 확인:
+   ```bash
+   cd diary-server
+   node test.js https://diary-zip-api.onrender.com
+   ```
+   - `{"ok": true, "version": "2.0.0", "ai_configured": true}`가 반환되면 정상입니다.
+2. 로그인 토큰(또는 `ADMIN_KEY`)과 함께 `/health`를 조회하면 `openai_configured`, `gemini_configured`, `daily_ai_limit`, `ai_last_success`, `ai_last_error` 상세 진단 정보를 확인할 수 있습니다.
+
+| 진단 상태 | 원인 | 조치 |
+|---|---|---|
+| `ai_configured: false` | OpenAI·Gemini 키가 모두 미설정됨 | 백엔드 Environment에 `OPENAI_API_KEY` 또는 `GEMINI_API_KEY` 확인 |
+| `status: 401` | API 키 오타 또는 폐기됨 | 해당 제공자 콘솔에서 유효한 키로 교체 (`GEMINI_API_KEY`가 유효하면 자동 백업 동작) |
+| `status: 429` / `insufficient_quota` | OpenAI 크레딧 소진 또는 분당 제한 | 서버가 즉시 Gemini 백업으로 자동 전환함 |
